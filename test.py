@@ -166,6 +166,15 @@ class EddystoneUrlTest(unittest.TestCase):
             b"\x02\x01\x06\x03\x03\xaa\xfe\x14\x16\xaa\xfe\x10\xbc\x03micropython.de",
         )
 
+    def test_url_is_str(self):
+        self.assertEqual(EddystoneURL(url=self.url).url, self.url)
+        self.assertEqual(EddystoneURL(url=self.url.encode()).url, self.url)
+
+    def test_reencode_decoded(self):
+        beacon = EddystoneURL(adv_data=self.adv_data)
+        self.assertEqual(beacon.adv_data, self.adv_data)
+        self.assertIn("Bytes: 26", str(beacon))
+
 
 class RuuviTagTest(unittest.TestCase):
 

@@ -56,7 +56,8 @@ class EddystoneURL(Beacon):
             self.decode(adv_data)
         # If url is provided, use it to initialize the beacon
         elif url:
-            self.url = url.encode()
+            # Store the URL as str, the same type decode() sets
+            self.url = url.decode() if isinstance(url, bytes) else url
             self.reference_rssi = reference_rssi
         else:
             raise ValueError("Could not initialize beacon")
@@ -64,7 +65,7 @@ class EddystoneURL(Beacon):
     @property
     def adv(self):
         """Generate the advertising data for the Eddystone-URL type beacon"""
-        url = self.url
+        url = self.url.encode()
         url_scheme = 3
 
         # Set URL scheme and remove scheme from url
