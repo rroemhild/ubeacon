@@ -6,6 +6,7 @@ https://github.com/google/eddystone
 
 from struct import pack, unpack
 from ubeacon import Beacon, FLAGS_LENGTH, FLAGS_TYPE, FLAGS_DATA
+from .common import service_frame
 
 
 # A 1-byte value representing the average received signal strength at 0m from the advertiser
@@ -103,21 +104,14 @@ class EddystoneTLM(Beacon):
         """
         Decode the received advertising data and set the corresponding attributes
         """
-        if data.startswith(b"\x02\x01\x06"):
-            data = data[7:]
-        else:
-            data = data[4:]
-
-        frame_length = data[0]
-
-        if frame_length != _EDDYSTONE_FRAME_LENGTH:
+        # Frame: version (1), battery (2), temperature (2), ADV count (4), sec count (4)
+        frame = service_frame(data, EDDYSTONE_FRAME_TYPE_TLM)
+        if len(frame) != _EDDYSTONE_FRAME_LENGTH - 4:
             raise ValueError("Invalid size of Eddystone TLM frame")
 
-        # Get TLM version (1 byte)
-        tlm_version = data[5]
-        if tlm_version != _EDDYSTONE_TLM_VERSION:
+        if frame[0] != _EDDYSTONE_TLM_VERSION:
             raise ValueError("Currently only supporting version 0")
 
         self.battery, self._temperature, self._adv_count, self.sec_count = unpack(
-            ">HhII", data[6:18]
+            ">HhII", frame[1:13]
         )

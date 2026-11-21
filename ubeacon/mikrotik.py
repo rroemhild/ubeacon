@@ -36,7 +36,8 @@ class MikroTik(Beacon):
         if len(data) != _DATA_LENGTH:
             raise ValueError("Invalid payload data size")
 
-        # Unpack all fields at once for efficiency
+        # Unpack all fields at once for efficiency. Acceleration and
+        # temperature are signed 8.8 fixed point, all values little-endian.
         (
             version,
             encrypted,
@@ -48,7 +49,7 @@ class MikroTik(Beacon):
             uptime,
             trigger,
             bat
-        ) = unpack("<BBHHHHhIBB", data)
+        ) = unpack("<BBHhhhhIBB", data)
 
         self.version = version
         self.encrypted = bool(encrypted)

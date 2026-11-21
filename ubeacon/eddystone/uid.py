@@ -8,6 +8,7 @@ from struct import pack, unpack
 from binascii import hexlify, unhexlify
 
 from ubeacon import Beacon, FLAGS_LENGTH, FLAGS_TYPE, FLAGS_DATA
+from .common import service_frame
 
 
 # A 1-byte value representing the average received signal strength at 0m from the advertiser
@@ -20,7 +21,6 @@ EDDYSTONE_FRAME_TYPE_UID = const(0x00)
 
 _EDDYSTONE_COMPANY_ID = const(0xFEAA)
 _EDDYSTONE_FRAME_LENGTH = const(0x17)
-_EDDYSTONE_FRAME_LENGTH_LEGACY = const(0x15)
 _EDDYSTONE_RESERVED = const(0x00)
 _EDDYSTONE_SERVICE_DATA = const(0x16)
 
@@ -78,15 +78,11 @@ class EddystoneUID(Beacon):
         """
         Decode the received advertising data and set the corresponding attributes
         """
-        data = data[7:]
-        frame_length = data[0]
-
-        if (
-            frame_length != _EDDYSTONE_FRAME_LENGTH
-            and frame_length != _EDDYSTONE_FRAME_LENGTH_LEGACY
-        ):
+        # Frame: reference RSSI (1), namespace (10), instance (6), RFU (2, optional)
+        frame = service_frame(data, EDDYSTONE_FRAME_TYPE_UID)
+        if len(frame) < 17:
             raise ValueError("Invalid size of Eddystone UID frame")
 
-        self.namespace = hexlify(data[6:16]).decode()
-        self.instance = hexlify(data[16:22]).decode()
-        self.reference_rssi = unpack(">b", bytes([data[5]]))[0]
+        self.reference_rssi = unpack(">b", frame[0:1])[0]
+        self.namespace = hexlify(frame[1:11]).decode()
+        self.instance = hexlify(frame[11:17]).decode()

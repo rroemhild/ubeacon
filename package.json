@@ -3,6 +3,7 @@
     ["ubeacon/__init__.py", "github:rroemhild/ubeacon/ubeacon/__init__.py"],
     ["ubeacon/altbeacon.py", "github:rroemhild/ubeacon/ubeacon/altbeacon.py"],
     ["ubeacon/eddystone/__init__.py", "github:rroemhild/ubeacon/ubeacon/eddystone/__init__.py"],
+    ["ubeacon/eddystone/common.py", "github:rroemhild/ubeacon/ubeacon/eddystone/common.py"],
     ["ubeacon/eddystone/tlm.py", "github:rroemhild/ubeacon/ubeacon/eddystone/tlm.py"],
     ["ubeacon/eddystone/uid.py", "github:rroemhild/ubeacon/ubeacon/eddystone/uid.py"],
     ["ubeacon/eddystone/url.py", "github:rroemhild/ubeacon/ubeacon/eddystone/url.py"],

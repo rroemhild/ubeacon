@@ -7,6 +7,7 @@ https://github.com/google/eddystone
 from struct import pack, unpack
 
 from ubeacon import Beacon, FLAGS_LENGTH, FLAGS_TYPE, FLAGS_DATA
+from .common import service_frame
 
 
 # A 1-byte value representing the average received signal strength at 0m from the advertiser
@@ -19,6 +20,9 @@ EDDYSTONE_FRAME_TYPE_URL = const(0x10)
 
 _EDDYSTONE_COMPANY_ID = const(0xFEAA)
 _EDDYSTONE_SERVICE_DATA = const(0x16)
+
+# Maximum length of the encoded URL (without scheme byte)
+_URL_MAX_LENGTH = const(17)
 
 _URL_SCHEME = (
     b"http://www.",
@@ -74,6 +78,11 @@ class EddystoneURL(Beacon):
             if val in url:
                 url = url.replace(val, bytes([key]))
 
+        if len(url) > _URL_MAX_LENGTH:
+            raise ValueError(
+                "Encoded URL is {} bytes long, maximum is {}".format(len(url), _URL_MAX_LENGTH)
+            )
+
         # Length is URL length plus first 6 bytes from Eddystone URL frame
         url_frame_length = len(url) + 6
 
@@ -104,13 +113,17 @@ class EddystoneURL(Beacon):
         """
         Decode the received advertising data and set the corresponding attributes
         """
-        data = data[7:]
-        frame_length = data[0]
+        # Frame: reference RSSI (1), URL scheme (1), encoded URL (0-17)
+        frame = service_frame(data, EDDYSTONE_FRAME_TYPE_URL)
+        if len(frame) < 2:
+            raise ValueError("Invalid size of Eddystone URL frame")
 
         # Extract URL scheme and encoded URL
-        scheme_idx = data[6]
+        scheme_idx = frame[1]
+        if scheme_idx >= len(_URL_SCHEME):
+            raise ValueError("Invalid Eddystone URL scheme")
         url = bytearray(_URL_SCHEME[scheme_idx])
-        url += data[7 : frame_length + 1]
+        url += frame[2:]
 
         # Replace TLD IDs with actual TLDs
         i = 0
@@ -124,4 +137,4 @@ class EddystoneURL(Beacon):
                 i += 1
 
         self.url = url.decode()
-        self.reference_rssi = unpack(">b", bytes([data[5]]))[0]
+        self.reference_rssi = unpack(">b", frame[0:1])[0]
