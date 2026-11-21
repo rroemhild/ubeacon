@@ -96,6 +96,10 @@ class EddystoneURL(Beacon):
         adv.extend(url)
         return adv
 
+    def _payload(self, adv_data):
+        """Eddystone decodes the complete advertising data"""
+        return adv_data
+
     def decode(self, data):
         """
         Decode the received advertising data and set the corresponding attributes

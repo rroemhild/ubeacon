@@ -83,6 +83,11 @@ class AltBeacon(Beacon):
         adv.extend(self.validate(self.mfg_reserved, 1))
         return adv
 
+    def _payload(self, adv_data):
+        """Extract the payload and take over the company id from the ADV"""
+        self.company_id, payload = self._mfg_data(adv_data)
+        return payload
+
     def decode(self, data):
         """
         Decode the received advertising data and set the corresponding attributes

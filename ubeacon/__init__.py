@@ -94,8 +94,42 @@ class Beacon:
 
     @adv_data.setter
     def adv_data(self, value):
-        """Decode the given data and set the beacon attributes"""
-        self.decode(value)
+        """
+        Decode complete advertising data (e.g. ``result.adv_data`` from a
+        scan) and set the beacon attributes. Works the same for all beacon
+        types, the payload for ``decode()`` is extracted by ``_payload()``.
+        """
+        self.decode(self._payload(value))
+
+    def _payload(self, adv_data):
+        """
+        Extract the payload expected by ``decode()`` from complete advertising
+        data. Default: manufacturer specific data without the company id.
+        Override in child classes with a different payload format.
+        """
+        return self._mfg_data(adv_data)[1]
+
+    @classmethod
+    def _mfg_data(cls, adv_data):
+        """Return (company_id, payload) of the manufacturer specific data"""
+        mfg = cls.find_adv_type(adv_data, ADV_TYPE_MFG_DATA)
+        if mfg is None or len(mfg) < 2:
+            raise ValueError("No manufacturer specific data found")
+        return mfg[0] | (mfg[1] << 8), bytes(mfg[2:])
+
+    @staticmethod
+    def find_adv_type(adv_data, adv_type):
+        """Return the data of the first AD structure with the given type"""
+        i = 0
+        n = len(adv_data)
+        while i + 1 < n:
+            length = adv_data[i]
+            if length == 0:
+                break
+            if adv_data[i + 1] == adv_type:
+                return adv_data[i + 2 : i + 1 + length]
+            i += 1 + length
+        return None
 
     @property
     def resp(self):

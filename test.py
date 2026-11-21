@@ -310,6 +310,43 @@ class AdvDataSetterTest(unittest.TestCase):
         self.assertEqual(beacon.url, "https://micropython.org")
         self.assertEqual(beacon.reference_rssi, -60)
 
+    def test_setter_ibeacon(self):
+        source = IBeacon(uuid=IBeaconTest.uuid, major=7, minor=8, reference_rssi=-61)
+        beacon = IBeacon(uuid=IBeaconTest.uuid, major=1, minor=1)
+        beacon.adv_data = source.adv_data
+        self.assertEqual((beacon.major, beacon.minor), (7, 8))
+        self.assertEqual(beacon.reference_rssi, -61)
+
+    def test_setter_altbeacon_takes_company_id(self):
+        beacon = AltBeacon(uuid=AltBeaconTest.uuid, major=1, minor=1)
+        beacon.adv_data = AltBeaconTest.adv_data
+        self.assertEqual(beacon.company_id, AltBeaconTest.company_id)
+        self.assertEqual(beacon.uuid, AltBeaconTest.uuid)
+        self.assertEqual((beacon.major, beacon.minor), (17, 42))
+
+    def test_setter_lintech(self):
+        beacon = LinTechBeacon(major=1, minor=1)
+        beacon.adv_data = LinTechBeacon(major=3, minor=4).adv_data
+        self.assertEqual((beacon.major, beacon.minor), (3, 4))
+
+    def test_setter_eddystone_tlm(self):
+        beacon = EddystoneTLM()
+        beacon.adv_data = EddystoneTlmTest.adv_data
+        self.assertEqual(beacon.sec_count, EddystoneTlmTest.sec_count)
+
+    def test_setter_with_resp_and_extra_structures(self):
+        # Manufacturer data does not need to be the first AD structure
+        source = IBeacon(uuid=IBeaconTest.uuid, major=5, minor=6)
+        adv = b"\x05\x09test" + source.adv_data[3:]
+        beacon = IBeacon(uuid=IBeaconTest.uuid, major=1, minor=1)
+        beacon.adv_data = adv
+        self.assertEqual((beacon.major, beacon.minor), (5, 6))
+
+    def test_setter_without_mfg_data(self):
+        beacon = IBeacon(uuid=IBeaconTest.uuid, major=1, minor=1)
+        with self.assertRaises(ValueError):
+            beacon.adv_data = b"\x02\x01\x06\x05\x09test"
+
 
 class BeaconFilterTest(unittest.TestCase):
     uuid = "acbdf5ff-d272-45f5-8e45-01672fe51c47"

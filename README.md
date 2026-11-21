@@ -95,6 +95,14 @@ beacon = AltBeacon(data=payload_data)
 print(f"{beacon!r}")
 ```
 
+#### Decode from complete advertising data
+
+Alternatively, the complete advertising data of a scan result can be assigned to an existing beacon object via `adv_data`. This works the same way for all beacon types, the relevant payload is extracted automatically:
+
+```python
+beacon.adv_data = result.adv_data
+```
+
 ### Filter Beacon
 
 The __uBeacon__ library provides a `BeaconFilter` class that allows you to filter beacons based on their UUID, Major, and Minor. For example:
