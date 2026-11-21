@@ -5,6 +5,7 @@ __uBeacon__ is a simple Bluetooth Low Energy (BLE) beacon library for MicroPytho
 Supported BLE beacons:
 
 * AltBeacon
+* Eddystone-TLM
 * Eddystone-UID
 * Eddystone-URL
 * iBeacon
@@ -30,7 +31,7 @@ You can also manually copy the files from the `ubeacon` directory to your MicroP
 
 ```sh
 mpremote mkdir lib/ubeacon
-mpremote cp ubeacon/* :lib/ubeacon
+mpremote cp -r ubeacon :lib/
 ```
 
 ## Usage
@@ -67,7 +68,7 @@ To decode a beacon, start by extracting the payload data from a scan result. For
 
 #### Async Scan Example
 
-For a complete example that demonstrates asynchronous scanning, see `examples/sync_async.py`.
+For a complete example that demonstrates asynchronous scanning, see `examples/scan_async.py`.
 
 ```python
 import aioble
@@ -91,7 +92,7 @@ from ubeacon.altbeacon import AltBeacon
 
 payload_data = b'\xbe\xac=\xf9=Z\xa1\xf2G\xbb\xa3\xcf>I\xe6\xa8\x9b\xb6\x00\x11\x00*\xbb#'  # Example mfg_data from ADV
 beacon = AltBeacon(data=payload_data)
-print(f"{beacon,!r}")
+print(f"{beacon!r}")
 ```
 
 ### Filter Beacon
@@ -119,6 +120,7 @@ To ensure compatibility with different MicroPython forks, __uBeacon__ utilizes `
 
 ```python
 import bluetooth
+from binascii import hexlify
 from ubeacon.eddystone import EddystoneUID
 
 NAMESPACE = "85b9ae954b59c3d6f69d"

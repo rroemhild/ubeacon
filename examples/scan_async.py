@@ -32,7 +32,14 @@ from ubeacon.lintech import LinTechBeacon, LINTECH_COMPANY_ID
 from ubeacon.mikrotik import MikroTik, MIKROTIK_COMPANY_ID
 from ubeacon.ruuvitag import RuuviTag, RUUVITAG_COMPANY_ID
 from ubeacon.altbeacon import AltBeacon, ALTBEACON_DEVICE_TYPE
-from ubeacon.eddystone import EddystoneUID, EddystoneURL, EDDYSTONE_UUID, EDDYSTONE_FRAME_TYPE_UID, EDDYSTONE_FRAME_TYPE_URL
+from ubeacon.eddystone import (
+    EddystoneUID,
+    EddystoneURL,
+    EddystoneTLM,
+    EDDYSTONE_FRAME_TYPE_UID,
+    EDDYSTONE_FRAME_TYPE_URL,
+    EDDYSTONE_FRAME_TYPE_TLM,
+)
 from ubeacon.sgwireless import SGWirelessCAPT, SGWIRELESS_COMPANY_ID
 
 
@@ -48,11 +55,15 @@ async def scan():
             beacon = False
             # Check for Eddystone beacons
             if _EDDYSTONE_UUID in result.services():
-                frame_type = result.adv_data[8]
+                # Frame type follows flags (3), service UUID list (4) and
+                # service data header (length, type, UUID: 4)
+                frame_type = result.adv_data[11]
                 if frame_type == EDDYSTONE_FRAME_TYPE_UID:
                     beacon = EddystoneUID(adv_data=result.adv_data)
                 elif frame_type == EDDYSTONE_FRAME_TYPE_URL:
                     beacon = EddystoneURL(adv_data=result.adv_data)
+                elif frame_type == EDDYSTONE_FRAME_TYPE_TLM:
+                    beacon = EddystoneTLM(adv_data=result.adv_data)
             else:
                 for mfg_id, mfg_data in result.manufacturer():
                     # LinTech
@@ -74,7 +85,7 @@ async def scan():
                     elif int.from_bytes(mfg_data[:2]) == ALTBEACON_DEVICE_TYPE:
                         beacon = AltBeacon(company_id=mfg_id, data=mfg_data)
             if beacon:
-                print(f"MAC: {result.device.addr_hex()}, Beacon: {beacon,!r}")
+                print(f"MAC: {result.device.addr_hex()}, Beacon: {beacon!r}")
 
 
 if __name__ == "__main__":

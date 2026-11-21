@@ -6,7 +6,9 @@ from ubeacon.ibeacon import IBeacon
 from ubeacon.mikrotik import MikroTik
 from ubeacon.ruuvitag import RuuviTag
 from ubeacon.altbeacon import AltBeacon
-from ubeacon.eddystone import EddystoneUID, EddystoneURL
+from ubeacon.eddystone.uid import EddystoneUID
+from ubeacon.eddystone.url import EddystoneURL
+from ubeacon.eddystone.tlm import EddystoneTLM
 from ubeacon.sgwireless import SGWirelessCAPT
 
 
@@ -118,7 +120,7 @@ class EddystoneUidTest(unittest.TestCase):
     instance = "000000001337"  # 6-bytes
     reference_rssi = -65
 
-    adv_data = b"\x03\x03\xaa\xfe\x17\x16\xaa\xfe\x00\xbf\x85\xb9\xae\x95KY\xc3\xd6\xf6\x9d\x00\x00\x00\x00\x137\x00\x00"
+    adv_data = b"\x02\x01\x06\x03\x03\xaa\xfe\x17\x16\xaa\xfe\x00\xbf\x85\xb9\xae\x95KY\xc3\xd6\xf6\x9d\x00\x00\x00\x00\x137\x00\x00"
 
     def test_encode(self):
         beacon = EddystoneUID(
@@ -140,7 +142,7 @@ class EddystoneUrlTest(unittest.TestCase):
     url = "https://micropython.com"
     reference_rssi = -68
 
-    adv_data = b"\x03\x03\xaa\xfe\x12\x16\xaa\xfe\x10\xbc\x03micropython\x07"
+    adv_data = b"\x02\x01\x06\x03\x03\xaa\xfe\x12\x16\xaa\xfe\x10\xbc\x03micropython\x07"
 
     def test_encode(self):
         beacon = EddystoneURL(
@@ -161,7 +163,7 @@ class EddystoneUrlTest(unittest.TestCase):
         )
         self.assertEqual(
             beacon.adv_data,
-            b"\x03\x03\xaa\xfe\x14\x16\xaa\xfe\x10\xbc\x03micropython.de",
+            b"\x02\x01\x06\x03\x03\xaa\xfe\x14\x16\xaa\xfe\x10\xbc\x03micropython.de",
         )
 
 
@@ -222,6 +224,91 @@ class SGWirelessCAPTTest(unittest.TestCase):
         self.assertEqual(beacon.temperature, 19.64)
         self.assertEqual(beacon.humidity, 61.02)
         self.assertEqual(beacon.battery, 99)
+
+
+class EddystoneTlmTest(unittest.TestCase):
+
+    battery = 3000
+    temperature = 21.5
+    adv_count = 5
+    sec_count = 99
+
+    adv_data = b"\x02\x01\x06\x03\x03\xaa\xfe\x11\x16\xaa\xfe\x20\x00\x0b\xb8\x15\x80\x00\x00\x00\x05\x00\x00\x00\x63"
+
+    def test_encode(self):
+        beacon = EddystoneTLM()
+        beacon.battery = self.battery
+        beacon.temperature = self.temperature
+        beacon.sec_count = self.sec_count
+        for _ in range(self.adv_count):
+            beacon.increment_adv_count()
+        self.assertEqual(beacon.adv_data, self.adv_data)
+
+    def test_decode(self):
+        beacon = EddystoneTLM(adv_data=self.adv_data)
+        self.assertEqual(beacon.battery, self.battery)
+        self.assertEqual(beacon.temperature, self.temperature)
+        self.assertEqual(beacon.adv_count, self.adv_count)
+        self.assertEqual(beacon.sec_count, self.sec_count)
+
+    def test_decode_without_flags(self):
+        beacon = EddystoneTLM(adv_data=self.adv_data[3:])
+        self.assertEqual(beacon.battery, self.battery)
+        self.assertEqual(beacon.sec_count, self.sec_count)
+
+    def test_default_temperature_not_used(self):
+        beacon = EddystoneTLM()
+        self.assertEqual(beacon.temperature, -128)
+        self.assertEqual(beacon.adv_data[15:17], b"\x80\x00")
+
+
+class EddystonePackageTest(unittest.TestCase):
+    def test_package_exports(self):
+        from ubeacon.eddystone import (
+            EddystoneUID as UID,
+            EddystoneURL as URL,
+            EddystoneTLM as TLM,
+            EDDYSTONE_FRAME_TYPE_UID,
+            EDDYSTONE_FRAME_TYPE_URL,
+            EDDYSTONE_FRAME_TYPE_TLM,
+        )
+
+        self.assertIs(UID, EddystoneUID)
+        self.assertIs(URL, EddystoneURL)
+        self.assertIs(TLM, EddystoneTLM)
+        self.assertEqual(EDDYSTONE_FRAME_TYPE_UID, 0x00)
+        self.assertEqual(EDDYSTONE_FRAME_TYPE_URL, 0x10)
+        self.assertEqual(EDDYSTONE_FRAME_TYPE_TLM, 0x20)
+
+
+class ZeroMajorMinorTest(unittest.TestCase):
+    uuid = "acbdf5ff-d272-45f5-8e45-01672fe51c47"
+
+    def test_ibeacon(self):
+        beacon = IBeacon(uuid=self.uuid, major=0, minor=0)
+        decoded = IBeacon(data=beacon.adv_data[7:])
+        self.assertEqual((decoded.major, decoded.minor), (0, 0))
+
+    def test_altbeacon(self):
+        beacon = AltBeacon(uuid=self.uuid, major=0, minor=0)
+        self.assertEqual(beacon.adv_data[25:29], b"\x00\x00\x00\x00")
+
+    def test_lintech(self):
+        beacon = LinTechBeacon(major=0, minor=0)
+        self.assertEqual((beacon.major, beacon.minor), (0, 0))
+
+    def test_missing_values_still_rejected(self):
+        self.assertRaises(ValueError, IBeacon, uuid=self.uuid, major=1)
+        self.assertRaises(ValueError, LinTechBeacon, minor=1)
+
+
+class AdvDataSetterTest(unittest.TestCase):
+    def test_setter_decodes(self):
+        source = EddystoneURL(url="https://micropython.org", reference_rssi=-60)
+        beacon = EddystoneURL(url="https://example.com")
+        beacon.adv_data = source.adv_data
+        self.assertEqual(beacon.url, "https://micropython.org")
+        self.assertEqual(beacon.reference_rssi, -60)
 
 
 class BeaconFilterTest(unittest.TestCase):

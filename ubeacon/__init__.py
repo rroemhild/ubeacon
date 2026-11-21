@@ -16,21 +16,33 @@ _ADV_TYPE_COMPLETE_NAME = const(0x09)
 
 
 def _unique_id():
-    """Function to generate a unique ID based on the platform"""
+    """Return a 2-byte unique ID as upper-case hex bytes, based on the platform"""
     if sys.platform == "linux":
         return b"LINUX"
-    elif sys.platform == "esp32":
-        import bluetooth
 
-        ble = bluetooth.BLE()
-        ble.active(True)
-        id = ble.config("mac")[1][4:]
-        ble.active(False)
-        return hexlify(id).upper()
-    elif sys.platform.endswith("Py"):  # PyCom
+    if sys.platform == "esp32":
+        try:
+            import bluetooth
+
+            ble = bluetooth.BLE()
+            # Keep the BLE state as found: only toggle if it was inactive
+            was_active = ble.active()
+            if not was_active:
+                ble.active(True)
+            mac = ble.config("mac")[1]
+            if not was_active:
+                ble.active(False)
+            return hexlify(mac[-2:]).upper()
+        except Exception:
+            pass
+
+    # Generic fallback (PyCom, rp2, nrf, stm32, ...)
+    try:
         import machine
 
-        return hexlify(machine.unique_id()[4:]).upper()
+        return hexlify(machine.unique_id()[-2:]).upper()
+    except Exception:
+        return b"0000"
 
 
 class UUID:
@@ -64,7 +76,8 @@ class Beacon:
 
     def __repr__(self):
         """Convert the object representation to a string"""
-        return "{}({!r})".format(self.__class__.__name__, self.__dict__)
+        args = ", ".join(f"{k}={v!r}" for k, v in self.__dict__.items())
+        return f"{self.__class__.__name__}({args})"
 
     @property
     def adv(self):
@@ -78,6 +91,11 @@ class Beacon:
     def adv_data(self):
         """Get the advertising data as bytes"""
         return bytes(self.adv)
+
+    @adv_data.setter
+    def adv_data(self, value):
+        """Decode the given data and set the beacon attributes"""
+        self.decode(value)
 
     @property
     def resp(self):
@@ -96,7 +114,7 @@ class Beacon:
         """Get the response data as bytes"""
         return bytes(self.resp)
 
-    def decode(self, adv_data):
+    def decode(self, data):
         """
         Placeholder method to decode received advertising data (needs to be
         implemented in child classes)

@@ -39,13 +39,13 @@ class IBeacon(Beacon):
         minor=None,  # 0 - 65535
         reference_rssi=_REFERENCE_RSSI,  # 1-byte
         *,
-        data=None
+        data=None,
     ):
         # If adv_data is provided, decode it to initialize the beacon
         if data:
             self.decode(data)
         # If uuid, major and minor are provided, use them to initialize the beacon
-        elif uuid and major and minor:
+        elif uuid and major is not None and minor is not None:
             self.uuid = uuid
             self.major = major
             self.minor = minor

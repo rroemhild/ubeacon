@@ -51,7 +51,7 @@ class LinTechBeacon(Beacon):
         if data:
             self.decode(data)
         # If major and minor are provided, use them to initialize the beacon
-        elif major and minor:
+        elif major is not None and minor is not None:
             self.uuid = uuid
             self.major = major
             self.minor = minor
