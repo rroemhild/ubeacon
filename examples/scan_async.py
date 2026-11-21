@@ -8,7 +8,8 @@ MikroTik, LinTech, SGWirelessCAPT) by parsing service and manufacturer data.
 
 Detected beacons are printed with their MAC address, RSSI and parsed beacon
 data. Malformed advertisements are skipped, so a single broken device does not
-stop the scan. The scan runs until it is stopped with a KeyboardInterrupt.
+stop the scan. The scan restarts in rounds of _SCAN_DURATION_MS and runs until
+it is stopped with a KeyboardInterrupt.
 
 Dependencies:
   - aioble
@@ -46,8 +47,16 @@ from ubeacon.eddystone.common import EDDYSTONE_SERVICE_UUID
 from ubeacon.sgwireless import SGWirelessCAPT, SGWIRELESS_COMPANY_ID
 
 
-# 0 = scan until stopped
-_SCAN_DURATION_MS = const(0)
+# Scan in rounds instead of endlessly (duration 0): aioble keeps a result
+# for every device seen during a scan, and devices with rotating random
+# addresses (e.g. phones) would make that list grow without limit. Each new
+# round starts with an empty list, so memory usage stays stable.
+_SCAN_DURATION_MS = const(10000)
+
+# Interval == window: listen continuously (100 % duty cycle) for the best
+# detection rate. On ESP32 with active WiFi, BLE and WiFi share the radio;
+# lower the duty cycle there (e.g. window 30 ms, interval 100 ms) to keep
+# WiFi usable.
 _SCAN_INTERVAL_US = const(30000)
 _SCAN_WINDOW_US = const(30000)
 
@@ -99,7 +108,8 @@ def decode(result):
     return decode_eddystone(result.adv_data) or decode_manufacturer(result)
 
 
-async def scan():
+async def scan_round():
+    """Scan for _SCAN_DURATION_MS and print the detected beacons"""
     async with aioble.scan(
         _SCAN_DURATION_MS,
         interval_us=_SCAN_INTERVAL_US,
@@ -118,6 +128,12 @@ async def scan():
                     f"MAC: {result.device.addr_hex()}, RSSI: {result.rssi}, "
                     f"Beacon: {beacon!r}"
                 )
+
+
+async def scan():
+    """Restart the scan in rounds until stopped"""
+    while True:
+        await scan_round()
 
 
 if __name__ == "__main__":
