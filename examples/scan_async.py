@@ -94,18 +94,35 @@ def decode_eddystone(adv_data):
 def decode_manufacturer(result):
     """Return a beacon from the manufacturer specific data or None"""
     for mfg_id, mfg_data in result.manufacturer():
-        cls = _MFG_BEACONS.get(mfg_id)
-        if cls:
-            return cls(data=mfg_data)
-        # AltBeacon can use any company ID, detect it by the beacon code
+        # AltBeacon can use any company ID (often a chip vendor's ID that
+        # other beacon types share), so check the beacon code first
         if len(mfg_data) >= 2 and (mfg_data[0] << 8 | mfg_data[1]) == ALTBEACON_DEVICE_TYPE:
-            return AltBeacon(company_id=mfg_id, data=mfg_data)
+            cls = AltBeacon
+        else:
+            cls = _MFG_BEACONS.get(mfg_id)
+        if cls is None:
+            continue
+        try:
+            if cls is AltBeacon:
+                return AltBeacon(company_id=mfg_id, data=mfg_data)
+            return cls(data=mfg_data)
+        except Exception:
+            # The company ID matches, but the payload is something else,
+            # e.g. Apple Continuity data (0x004C) that is not an iBeacon.
+            # Skip it quietly: such devices are everywhere and printing an
+            # error for every advertisement would slow down the scan loop.
+            continue
     return None
 
 
 def decode(result):
     """Return the decoded beacon of a scan result or None"""
-    return decode_eddystone(result.adv_data) or decode_manufacturer(result)
+    try:
+        beacon = decode_eddystone(result.adv_data)
+    except Exception:
+        # Eddystone service data with an unexpected frame, skip it
+        beacon = None
+    return beacon or decode_manufacturer(result)
 
 
 async def scan_round():
@@ -117,12 +134,7 @@ async def scan_round():
         active=False,
     ) as scanner:
         async for result in scanner:
-            try:
-                beacon = decode(result)
-            except Exception as e:
-                # Matching ID but unexpected payload, skip this advertisement
-                print(f"MAC: {result.device.addr_hex()}, decode error: {e!r}")
-                continue
+            beacon = decode(result)
             if beacon:
                 print(
                     f"MAC: {result.device.addr_hex()}, RSSI: {result.rssi}, "
