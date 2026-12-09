@@ -53,7 +53,7 @@ class AltBeacon(Beacon):
             self.company_id = company_id
             self.decode(data)
         # If uuid, major and minor are provided, use them to initialize the beacon
-        elif uuid and major and minor:
+        elif uuid and major is not None and minor is not None:
             self.company_id = company_id
             self.uuid = uuid
             self.major = major
@@ -83,6 +83,11 @@ class AltBeacon(Beacon):
         adv.extend(self.validate(self.mfg_reserved, 1))
         return adv
 
+    def _payload(self, adv_data):
+        """Extract the payload and take over the company id from the ADV"""
+        self.company_id, payload = self._mfg_data(adv_data)
+        return payload
+
     def decode(self, data):
         """
         Decode the received advertising data and set the corresponding attributes
@@ -91,4 +96,6 @@ class AltBeacon(Beacon):
             raise ValueError("Invalid payload data size")
 
         self.uuid = str(UUID(data[2:18]))
-        self.major, self.minor, self.reference_rssi, self.mfg_reserved = unpack(">HHbB", data[18:24])
+        self.major, self.minor, self.reference_rssi, self.mfg_reserved = unpack(
+            ">HHbB", data[18:24]
+        )

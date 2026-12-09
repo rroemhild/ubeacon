@@ -16,21 +16,33 @@ _ADV_TYPE_COMPLETE_NAME = const(0x09)
 
 
 def _unique_id():
-    """Function to generate a unique ID based on the platform"""
+    """Return a 2-byte unique ID as upper-case hex bytes, based on the platform"""
     if sys.platform == "linux":
         return b"LINUX"
-    elif sys.platform == "esp32":
-        import bluetooth
 
-        ble = bluetooth.BLE()
-        ble.active(True)
-        id = ble.config("mac")[1][4:]
-        ble.active(False)
-        return hexlify(id).upper()
-    elif sys.platform.endswith("Py"):  # PyCom
+    if sys.platform == "esp32":
+        try:
+            import bluetooth
+
+            ble = bluetooth.BLE()
+            # Keep the BLE state as found: only toggle if it was inactive
+            was_active = ble.active()
+            if not was_active:
+                ble.active(True)
+            mac = ble.config("mac")[1]
+            if not was_active:
+                ble.active(False)
+            return hexlify(mac[-2:]).upper()
+        except Exception:
+            pass
+
+    # Generic fallback (PyCom, rp2, nrf, stm32, ...)
+    try:
         import machine
 
-        return hexlify(machine.unique_id()[4:]).upper()
+        return hexlify(machine.unique_id()[-2:]).upper()
+    except Exception:
+        return b"0000"
 
 
 class UUID:
@@ -64,7 +76,8 @@ class Beacon:
 
     def __repr__(self):
         """Convert the object representation to a string"""
-        return "{}({!r})".format(self.__class__.__name__, self.__dict__)
+        args = ", ".join(f"{k}={v!r}" for k, v in self.__dict__.items())
+        return f"{self.__class__.__name__}({args})"
 
     @property
     def adv(self):
@@ -78,6 +91,45 @@ class Beacon:
     def adv_data(self):
         """Get the advertising data as bytes"""
         return bytes(self.adv)
+
+    @adv_data.setter
+    def adv_data(self, value):
+        """
+        Decode complete advertising data (e.g. ``result.adv_data`` from a
+        scan) and set the beacon attributes. Works the same for all beacon
+        types, the payload for ``decode()`` is extracted by ``_payload()``.
+        """
+        self.decode(self._payload(value))
+
+    def _payload(self, adv_data):
+        """
+        Extract the payload expected by ``decode()`` from complete advertising
+        data. Default: manufacturer specific data without the company id.
+        Override in child classes with a different payload format.
+        """
+        return self._mfg_data(adv_data)[1]
+
+    @classmethod
+    def _mfg_data(cls, adv_data):
+        """Return (company_id, payload) of the manufacturer specific data"""
+        mfg = cls.find_adv_type(adv_data, ADV_TYPE_MFG_DATA)
+        if mfg is None or len(mfg) < 2:
+            raise ValueError("No manufacturer specific data found")
+        return mfg[0] | (mfg[1] << 8), bytes(mfg[2:])
+
+    @staticmethod
+    def find_adv_type(adv_data, adv_type):
+        """Return the data of the first AD structure with the given type"""
+        i = 0
+        n = len(adv_data)
+        while i + 1 < n:
+            length = adv_data[i]
+            if length == 0:
+                break
+            if adv_data[i + 1] == adv_type:
+                return adv_data[i + 2 : i + 1 + length]
+            i += 1 + length
+        return None
 
     @property
     def resp(self):
@@ -96,7 +148,7 @@ class Beacon:
         """Get the response data as bytes"""
         return bytes(self.resp)
 
-    def decode(self, adv_data):
+    def decode(self, data):
         """
         Placeholder method to decode received advertising data (needs to be
         implemented in child classes)

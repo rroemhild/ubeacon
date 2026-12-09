@@ -5,6 +5,7 @@ __uBeacon__ is a simple Bluetooth Low Energy (BLE) beacon library for MicroPytho
 Supported BLE beacons:
 
 * AltBeacon
+* Eddystone-TLM
 * Eddystone-UID
 * Eddystone-URL
 * iBeacon
@@ -29,13 +30,18 @@ mpremote mip install github:rroemhild/ubeacon
 You can also manually copy the files from the `ubeacon` directory to your MicroPython device. You may exclude the beacon types that are not required for your project, ensure to keep the *\_\_init\_\_.py* file as it is mandatory.
 
 ```sh
+mpremote mkdir lib
 mpremote mkdir lib/ubeacon
-mpremote cp ubeacon/* :lib/ubeacon
+mpremote cp -r ubeacon :lib/
 ```
 
 ## Usage
 
 The __uBeacon__ library provides several examples in the `examples` directory, where you can find examples on how to advertise a beacon and decode beacons scanned by your device.
+
+```sh
+mpremote cp -r examples/scan_async.py :main.py
+```
 
 ### Advertise Beacon
 
@@ -67,7 +73,7 @@ To decode a beacon, start by extracting the payload data from a scan result. For
 
 #### Async Scan Example
 
-For a complete example that demonstrates asynchronous scanning, see `examples/sync_async.py`.
+For a complete example that demonstrates asynchronous scanning, see `examples/scan_async.py`.
 
 ```python
 import aioble
@@ -91,7 +97,15 @@ from ubeacon.altbeacon import AltBeacon
 
 payload_data = b'\xbe\xac=\xf9=Z\xa1\xf2G\xbb\xa3\xcf>I\xe6\xa8\x9b\xb6\x00\x11\x00*\xbb#'  # Example mfg_data from ADV
 beacon = AltBeacon(data=payload_data)
-print(f"{beacon,!r}")
+print(f"{beacon!r}")
+```
+
+#### Decode from complete advertising data
+
+Alternatively, the complete advertising data of a scan result can be assigned to an existing beacon object via `adv_data`. This works the same way for all beacon types, the relevant payload is extracted automatically:
+
+```python
+beacon.adv_data = result.adv_data
 ```
 
 ### Filter Beacon
@@ -119,6 +133,7 @@ To ensure compatibility with different MicroPython forks, __uBeacon__ utilizes `
 
 ```python
 import bluetooth
+from binascii import hexlify
 from ubeacon.eddystone import EddystoneUID
 
 NAMESPACE = "85b9ae954b59c3d6f69d"
@@ -129,3 +144,63 @@ ble = bluetooth.BLE()
 beacon = EddystoneUID(NAMESPACE, INSTANCE)
 beacon.name = b"ubeacon " + hexlify(ble.config("mac")[1][4:]).upper()
 ```
+
+## Migrating from v1 to v2
+
+Version 2 changes how scanned beacons are decoded. Encoding beacons for advertising (`adv_data`, `resp_bytes`) works as before.
+
+### Decoding: `data` instead of `adv_data`
+
+All beacon classes except Eddystone now take the manufacturer specific payload **without** the company ID as `data`. In v1 they took `adv_data` with the AD structure header (and optionally the flags). With aioble, pass the payload from `result.manufacturer()` and select the class by company ID:
+
+```python
+# v1
+beacon = IBeacon(adv_data=result.adv_data)
+
+# v2
+for mfg_id, mfg_data in result.manufacturer():
+    if mfg_id == IBEACON_COMPANY_ID:
+        beacon = IBeacon(data=mfg_data)
+```
+
+This applies to `IBeacon`, `AltBeacon`, `LinTechBeacon`, `MikroTik` and `RuuviTag`. If you have the complete advertising data, assign it to an existing beacon object instead: `beacon.adv_data = result.adv_data` (see [Decode from complete advertising data](#decode-from-complete-advertising-data)).
+
+The company IDs are available as module constants: `IBEACON_COMPANY_ID`, `LINTECH_COMPANY_ID`, `MIKROTIK_COMPANY_ID`, `RUUVITAG_COMPANY_ID`, `SGWIRELESS_COMPANY_ID`. AltBeacon can use any company ID and is detected by `ALTBEACON_DEVICE_TYPE` (`0xBEAC`) in the first two payload bytes.
+
+### AltBeacon company ID
+
+The payload no longer contains the company ID, so pass it explicitly when decoding. Otherwise the default `0x0118` (Radius Networks) is set:
+
+```python
+beacon = AltBeacon(company_id=mfg_id, data=mfg_data)
+```
+
+When decoding via `beacon.adv_data = result.adv_data`, the company ID is taken from the advertising data.
+
+### Eddystone
+
+* Eddystone is now a package. `from ubeacon.eddystone import EddystoneUID, EddystoneURL` works as before; when copying files manually, copy the complete `ubeacon/eddystone/` directory instead of `ubeacon/eddystone.py`.
+* Eddystone classes still take the complete advertising data as `adv_data`. The frame is now located by the service data structure, so data with or without flags and in any order of AD structures can be decoded.
+* The frame types are public constants: `EDDYSTONE_FRAME_TYPE_UID`, `EDDYSTONE_FRAME_TYPE_URL`, `EDDYSTONE_FRAME_TYPE_TLM`.
+* `EddystoneURL.url` is always a `str`. In v1 it was `bytes` when the beacon was created with a URL and `str` when it was decoded.
+* `EddystoneURL` raises a `ValueError` if the encoded URL exceeds 17 bytes.
+
+### RuuviTag
+
+* `decode_data_format_3()` and `decode_data_format_5()` are renamed to `decode_3()` and `decode_5()`.
+* Unsupported data formats raise a `ValueError` instead of being silently ignored.
+
+### MikroTik
+
+Acceleration values are now decoded as signed values. In v1, negative acceleration was reported as a large positive value.
+
+### New beacon types
+
+* `EddystoneTLM` for Eddystone telemetry frames
+* `SGWirelessCAPT` for SG Wireless CAP/T sensors (decode only)
+
+### Removed and changed internals
+
+* `ubeaconDecorators` (and `remove_adv_header`) is removed. Custom beacon classes should implement `decode(data)` for the payload and, if the payload is not manufacturer specific data, override `_payload(adv_data)`.
+* All decoders validate the payload length and raise a `ValueError` on invalid data. Catch it when decoding data from unknown devices.
+* On ESP32, importing `ubeacon` no longer deactivates an active BLE interface. On ports other than ESP32 and PyCom, the beacon name falls back to `machine.unique_id()` instead of failing.
